@@ -14,7 +14,7 @@
         }
         #terminal {
             width: 100%;
-            height: 75vh; /* 3/4 of viewport height */
+            height: 75vh;
         }
     </style>
 </head>
@@ -47,17 +47,27 @@
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
         
+        // Set binary type for receiving binary data
+        ws.binaryType = 'arraybuffer';
+        
         ws.onopen = function() {
             console.log('Connected to terminal');
             
-            // Send initial terminal size
+            // Send initial terminal size (as text message)
             const cols = terminal.cols;
             const rows = terminal.rows;
             ws.send(`resize:${cols},${rows}`);
         };
 
         ws.onmessage = function(event) {
-            terminal.write(event.data);
+            if (event.data instanceof ArrayBuffer) {
+                // Handle binary data
+                const uint8Array = new Uint8Array(event.data);
+                terminal.write(uint8Array);
+            } else {
+                // Handle text data (fallback)
+                terminal.write(event.data);
+            }
         };
 
         ws.onclose = function() {
@@ -68,14 +78,17 @@
             console.error('WebSocket error:', error);
         };
 
-        // Send terminal input to WebSocket
+        // Send terminal input to WebSocket as binary
         terminal.onData(function(data) {
             if (ws.readyState === WebSocket.OPEN) {
-                ws.send(data);
+                // Convert string to Uint8Array for binary transmission
+                const encoder = new TextEncoder();
+                const uint8Array = encoder.encode(data);
+                ws.send(uint8Array.buffer);
             }
         });
 
-        // Handle terminal resize
+        // Handle terminal resize (send as text message)
         terminal.onResize(function(size) {
             if (ws.readyState === WebSocket.OPEN) {
                 ws.send(`resize:${size.cols},${size.rows}`);
@@ -89,3 +102,4 @@
     </script>
 </body>
 </html>
+

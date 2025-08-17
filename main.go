@@ -32,7 +32,9 @@ func main() {
 	})
 
 	// WebSocket handler
-	app.Get("/ws", websocket.New(handleWebSocket))
+	app.Get("/ws", websocket.New(func(c *websocket.Conn) {
+		handleWebSocket(c)
+	}))
 
 	log.Fatal(app.Listen(":3000"))
 }
@@ -52,7 +54,7 @@ func handleWebSocket(c *websocket.Conn) {
 	// Set initial terminal size
 	setTerminalSize(ptmx, 80, 24)
 
-	// Copy PTY output to WebSocket
+	// Copy PTY output to WebSocket as binary
 	go func() {
 		buf := make([]byte, 1024)
 		for {
@@ -63,8 +65,9 @@ func handleWebSocket(c *websocket.Conn) {
 				}
 				return
 			}
-
-			if err := c.WriteMessage(websocket.TextMessage, buf[:n]); err != nil {
+			
+			// Send as binary message
+			if err := c.WriteMessage(websocket.BinaryMessage, buf[:n]); err != nil {
 				log.Printf("WebSocket write error: %v", err)
 				return
 			}
@@ -79,9 +82,10 @@ func handleWebSocket(c *websocket.Conn) {
 			break
 		}
 
-		if messageType == websocket.TextMessage {
-			// Handle resize messages
-			if len(message) > 7 && string(message[:7]) == "resize:" {
+		// Handle both binary and text messages
+		if messageType == websocket.BinaryMessage || messageType == websocket.TextMessage {
+			// Check if it's a resize message (text)
+			if messageType == websocket.TextMessage && len(message) > 7 && string(message[:7]) == "resize:" {
 				// Parse resize message: "resize:cols,rows"
 				var cols, rows int
 				if n, _ := fmt.Sscanf(string(message), "resize:%d,%d", &cols, &rows); n == 2 {
@@ -90,7 +94,7 @@ func handleWebSocket(c *websocket.Conn) {
 				continue
 			}
 
-			// Send input to PTY
+			// Send input to PTY (raw bytes)
 			if _, err := ptmx.Write(message); err != nil {
 				log.Printf("PTY write error: %v", err)
 				break
@@ -112,6 +116,8 @@ func setTerminalSize(ptmx *os.File, cols, rows int) {
 		rows: uint16(rows),
 		cols: uint16(cols),
 	}
-
+	
 	syscall.Syscall(syscall.SYS_IOCTL, ptmx.Fd(), syscall.TIOCSWINSZ, uintptr(unsafe.Pointer(&size)))
 }
+
+
