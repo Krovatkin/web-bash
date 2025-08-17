@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Terminal</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" />
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #000;
+            font-family: monospace;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        #terminal {
+            width: 100%;
+            height: 75vh; /* 3/4 of viewport height */
+        }
+    </style>
+</head>
+<body>
+    <div id="terminal"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+    <script>
+        // Create terminal
+        const terminal = new Terminal({
+            cursorBlink: true,
+            fontSize: 14,
+            fontFamily: 'Consolas, "Courier New", monospace',
+            theme: {
+                background: '#1e1e1e',
+                foreground: '#d4d4d4'
+            }
+        });
+
+        // Add fit addon
+        const fitAddon = new FitAddon.FitAddon();
+        terminal.loadAddon(fitAddon);
+
+        // Open terminal
+        terminal.open(document.getElementById('terminal'));
+        fitAddon.fit();
+
+        // Connect to WebSocket using current domain
+        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
+        
+        ws.onopen = function() {
+            console.log('Connected to terminal');
+            
+            // Send initial terminal size
+            const cols = terminal.cols;
+            const rows = terminal.rows;
+            ws.send(`resize:${cols},${rows}`);
+        };
+
+        ws.onmessage = function(event) {
+            terminal.write(event.data);
+        };
+
+        ws.onclose = function() {
+            terminal.write('\r\n\r\nConnection closed.\r\n');
+        };
+
+        ws.onerror = function(error) {
+            console.error('WebSocket error:', error);
+        };
+
+        // Send terminal input to WebSocket
+        terminal.onData(function(data) {
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(data);
+            }
+        });
+
+        // Handle terminal resize
+        terminal.onResize(function(size) {
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(`resize:${size.cols},${size.rows}`);
+            }
+        });
+
+        // Fit terminal on window resize
+        window.addEventListener('resize', function() {
+            fitAddon.fit();
+        });
+    </script>
+</body>
+</html>
